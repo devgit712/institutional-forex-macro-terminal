@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Institutional Forex & Macro Intelligence Terminal</title>
+  <style>
+    :root {
+      --bg-primary: #0b0f17;
+      --bg-panel: #111827;
+      --bg-card: #161f32;
+      --border: #1f2d47;
+      --text-main: #e5e7eb;
+      --text-muted: #9ca3af;
+      --accent-blue: #3b82f6;
+      --accent-cyan: #06b6d4;
+      --bull: #10b981;
+      --bear: #ef4444;
+      --warn: #f59e0b;
+      --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-primary);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--bull); box-shadow: 0 0 8px var(--bull);
+    }
+    .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.4px; }
+    .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    button {
+      background: var(--accent-blue);
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.9; }
+
+    .kpi-ribbon {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 8px;
+      padding: 12px 20px;
+      background: #0e1420;
+      border-bottom: 1px solid var(--border);
+    }
+    .kpi-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 8px 10px;
+    }
+    .kpi-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-val { font-family: var(--font-mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .kpi-chg { font-family: var(--font-mono); font-size: 11px; }
+    .pos { color: var(--bull); }
+    .neg { color: var(--bear); }
+    .neu { color: var(--warn); }
+
+    .container { padding: 16px 20px; max-width: 1600px; margin: 0 auto; }
+    .banner {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+      padding: 8px 14px;
+      border-radius: 5px;
+      margin-bottom: 14px;
+      font-size: 12px;
+      display: none;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 1100px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--accent-cyan); }
+    .panel-sub { font-size: 11px; color: var(--text-muted); }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+    td { font-family: var(--font-mono); font-size: 12px; }
+    td.text-col { font-family: var(--font-sans); }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+    .pill-bull { background: rgba(16, 185, 129, 0.16); color: var(--bull); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .pill-bear { background: rgba(239, 68, 68, 0.16); color: var(--bear); border: 1px solid rgba(239, 68, 68, 0.35); }
+    .pill-warn { background: rgba(245, 158, 11, 0.16); color: var(--warn); border: 1px solid rgba(245, 158, 11, 0.35); }
+
+    .bar-bg { background: #1f2937; height: 6px; border-radius: 3px; width: 70px; overflow: hidden; display: inline-block; vertical-align: middle; }
+    .bar-fill { height: 100%; background: var(--accent-blue); }
+
+    .event-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .event-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .event-title { font-weight: 700; font-size: 12px; }
+    .event-nums { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-bottom: 5px; }
+    .event-interp { font-size: 12px; color: #d1d5db; }
+
+    .ccy-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .tab-btn { background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); padding: 4px 10px; font-size: 11px; }
+    .tab-btn.active { background: var(--accent-blue); color: #fff; border-color: var(--accent-blue); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-dot" id="statusDot"></div>
+    <h1>INSTITUTIONAL FOREX & MACRO INTELLIGENCE TERMINAL</h1>
+  </div>
+  <div class="controls">
+    <span class="badge" id="dataModeBadge">CONNECTING TO ENGINE...</span>
+    <span class="badge" id="countdownBadge">AUTO-CHECK: 01:00</span>
+    <span class="badge" id="lastUpdatedBadge">UPDATED: --</span>
+    <button id="refreshBtn" onclick="manualRefresh()">Refresh Now</button>
+  </div>
+</header>
+
+<div class="kpi-ribbon" id="kpiRibbon"></div>
+
+<div class="container">
+  <div class="banner" id="apiKeyBanner">
+    <strong id="bannerText">API keys missing.</strong> Create a <code>.env</code> file next to <code>main.py</code> with <code>FRED_API_KEY</code> and <code>TWELVE_DATA_API_KEY</code>. Until then those feeds show N/A.</div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">1. Five-Pillar Currency Strength Leaderboard</div>
+          <div class="panel-sub">Separates Fundamental Macro Score from Relative FX Basket Price Action</div>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>CCY</th>
+            <th>Econ</th>
+            <th>Policy</th>
+            <th>Bonds</th>
+            <th>Macro Score</th>
+            <th>24h Chg</th>
+            <th>FX Basket</th>
+            <th>Market Confirmation</th>
+          </tr>
+        </thead>
+        <tbody id="leaderboardBody"></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">2. Global 10Y Bonds &amp; Central Bank Policy Rates</div>
+          <div class="panel-sub">US10Y, AU10Y (AUD), NZ10Y (NZD), GB10Y (GBP), DE10Y (EUR), JP10Y (JPY)</div>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Sovereign Bond</th>
+            <th>CCY</th>
+            <th>10Y Yield</th>
+            <th>Spread vs US10Y</th>
+            <th>Policy Rate</th>
+          </tr>
+        </thead>
+        <tbody id="globalBondsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid-3">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">3. Economic Releases &amp; Surprises</div>
+          <div class="panel-sub">Actual vs Forecast vs Previous &amp; Automated Impact</div>
+        </div>
+      </div>
+      <div class="ccy-tabs" id="ccyFilterTabs">
+        <button class="tab-btn active" onclick="setCcyFilter('ALL', this)">ALL</button>
+        <button class="tab-btn" onclick="setCcyFilter('USD', this)">USD</button>
+        <button class="tab-btn" onclick="setCcyFilter('GBP', this)">GBP</button>
+        <button class="tab-btn" onclick="setCcyFilter('EUR', this)">EUR</button>
+        <button class="tab-btn" onclick="setCcyFilter('AUD', this)">AUD</button>
+        <button class="tab-btn" onclick="setCcyFilter('NZD', this)">NZD</button>
+      </div>
+      <div id="eventsContainer" style="max-height: 430px; overflow-y: auto;"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">4. Treasury Auctions &amp; Demand</div>
+          <div class="panel-sub">Bid-to-Cover Ratios, High Yields &amp; Foreign Demand</div>
+        </div>
+      </div>
+      <div id="auctionsContainer" style="max-height: 470px; overflow-y: auto;"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">5. US30 Intelligence &amp; Macro Conclusions</div>
+          <div class="panel-sub">Yield-Curve Regime, Risk Appetite &amp; Pair Setups</div>
+        </div>
+      </div>
+      <div id="conclusionsContainer" style="max-height: 470px; overflow-y: auto;"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="refreshPanelWrap" style="margin-top:14px">
+    <div class="panel-header"><div><div class="panel-title">Data Quality &amp; Feed Health</div><div class="panel-sub" id="refreshSummary">Last refresh result appears here after you press Refresh Now. A failed or empty feed never replaces data already stored.</div></div></div>
+    <table><thead><tr><th>Feed</th><th>Category</th><th>Status</th><th>Rows</th><th>Last success</th><th>Duration</th><th>Message</th></tr></thead><tbody id="feedBody"></tbody></table>
+  </div>
+  <div class="grid-2" style="margin-top:14px">
+    <div class="panel"><div class="panel-header"><div><div class="panel-title">Forex Pair Intelligence</div><div class="panel-sub">Bias, reasoning, price confirmation and invalidation. Recalculated on every refresh.</div></div></div><div id="pairsContainer" style="max-height:520px;overflow-y:auto"></div></div>
+    <div class="panel"><div class="panel-header"><div><div class="panel-title">Futures Positioning (CFTC COT) &amp; Headlines</div><div class="panel-sub">Weekly non-commercial net positions. Headlines are context only and are not scored.</div></div></div><div id="cotContainer"></div><div id="newsContainer" style="max-height:340px;overflow-y:auto;margin-top:10px"></div></div>
+  </div>
+</div>
+
+<script>
+  const API_BASE = window.location.origin.startsWith("http") ? "" : "http://localhost:8000";
+  let currentFilter = "ALL";
+  let secondsLeft = 300;
+
+  let cachedData = null;
+  let refreshing = false;
+
+  function setCcyFilter(ccy, btn) {
+    currentFilter = ccy;
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    if (cachedData) renderEvents(cachedData.economic_calendar);
+  }
+
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const ok = v => v !== null && v !== undefined && Number.isFinite(Number(v));
+  const NA = '<span class="neu">N/A</span>';
+  function fmt(num, decimals = 2) { return ok(num) ? Number(num).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : "N/A"; }
+  function fmtSigned(num, decimals = 2) { return ok(num) ? (num > 0 ? "+" : "") + Number(num).toFixed(decimals) : "N/A"; }
+  function ago(ts) { if (!ts) return "never"; const s = (Date.now() - new Date(ts)) / 1000; return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : new Date(ts).toLocaleDateString(); }
+  const modeTag = k => k ? `<span class="pill ${k.stale ? "pill-bear" : k.mode === "LIVE" ? "pill-bull" : "pill-warn"}" style="font-size:9px;padding:1px 5px">${esc(k.mode)}${k.fallback ? " (FRED fallback)" : ""}${k.stale ? " STALE" : ""}</span>` : "";
+
+  function renderKPIs(kpis) {
+    const items = [
+      ["US02Y", "US 2Y Yield", "%"], ["US10Y", "US 10Y Yield", "%"], ["SPREAD_10_2", "10Y-2Y Curve", "%"], ["REAL_10Y", "10Y Real Yield", "%"],
+      ["BREAKEVEN_10Y", "10Y Breakeven", "%"], ["HY_SPREAD", "Credit Spread", "%"], ["DXY", "Dollar Index", ""], ["US30", "US30 (Dow)", ""],
+      ["SPX", "S&P 500", ""], ["NDX", "Nasdaq 100", ""], ["VIX", "VIX Fear", ""], ["XAU/USD", "Gold (futures)", ""], ["WTI/USD", "WTI Crude (futures)", ""]
+    ];
+    document.getElementById("kpiRibbon").innerHTML = items.map(([key, label, suffix]) => {
+      const d = kpis[key];
+      const cls = d && d.pct_change > 0 ? "pos" : d && d.pct_change < 0 ? "neg" : "neu";
+      const unit = d && d.unit === "bps" ? " bps" : "%";
+      return `<div class="kpi-box"><div class="kpi-label">${label}</div>
+        <div class="kpi-val">${d ? fmt(d.value) + suffix : "N/A"}</div>
+        <div class="kpi-chg ${cls}">${d && ok(d.pct_change) ? fmtSigned(d.pct_change) + unit : "N/A"}</div>
+        <div>${modeTag(d)}</div><div class="kpi-label" style="font-size:9px">${d ? esc(d.source || "") + " · " + ago(d.timestamp) : "no data"}</div></div>`;
+    }).join("");
+  }
+
+  function renderLeaderboard(list) {
+    document.getElementById("leaderboardBody").innerHTML = list.map(row => {
+      const chgCls = row.change_24h > 0 ? "pos" : row.change_24h < 0 ? "neg" : "neu";
+      const mc = row.market_confirmation || "";
+      let pillCls = "pill-bull";
+      if (mc.includes("INSUFFICIENT")) pillCls = "pill-warn"; else if (mc.includes("BEARISH")) pillCls = "pill-bear"; else if (mc.includes("BULLISH DIVERGENCE")) pillCls = "pill-warn";
+      return `<tr><td><strong>${row.currency}</strong></td>
+        <td>${fmt(row.economic_strength, 1)}</td><td>${fmt(row.monetary_policy_strength, 1)}</td><td>${fmt(row.bond_market_strength, 1)}</td>
+        <td><strong>${fmt(row.macro_composite, 1)}</strong>${ok(row.macro_composite) ? `<div class="bar-bg"><div class="bar-fill" style="width:${row.macro_composite}%"></div></div>` : ""}</td>
+        <td class="${chgCls}">${ok(row.change_24h) ? fmtSigned(row.change_24h, 1) + " pts" : "N/A"}</td>
+        <td><strong>${fmt(row.fx_basket_strength, 1)}</strong></td>
+        <td class="text-col"><span class="pill ${pillCls}">${esc(mc)}</span></td></tr>`;
+    }).join("");
+  }
+
+  function renderGlobalBonds(kpis, banks) {
+    const us10 = kpis.US10Y && ok(kpis.US10Y.value) ? kpis.US10Y.value : null;
+    const rows = [["US 10-Year Treasury", "USD", "US10Y"], ["Australia 10-Year Bond", "AUD", "AU10Y"], ["New Zealand 10-Year Bond", "NZD", "NZ10Y"], ["UK 10-Year Gilt", "GBP", "GB10Y"], ["German 10-Year Bund", "EUR", "DE10Y"], ["Japan 10-Year JGB", "JPY", "JP10Y"]];
+    document.getElementById("globalBondsBody").innerHTML = rows.map(([name, ccy, key]) => {
+      const k = kpis[key], y = k ? k.value : null, spread = ok(y) && ok(us10) ? y - us10 : null, b = banks[ccy] || {};
+      return `<tr><td class="text-col">${name}<div>${modeTag(k)}</div></td><td><strong>${ccy}</strong></td><td>${ok(y) ? fmt(y) + "%" : "N/A"}</td>
+        <td class="${spread > 0 ? "pos" : spread < 0 ? "neg" : "neu"}">${ccy === "USD" ? "BENCHMARK" : ok(spread) ? fmtSigned(spread) + "%" : "N/A"}</td>
+        <td>${ok(b.rate) ? Number(b.rate).toFixed(2) + "%" : "N/A"}<div class="kpi-label" style="font-size:9px">${esc(b.source || "")}</div></td></tr>`;
+    }).join("");
+  }
+
+  function renderEvents(events) {
+    const filtered = currentFilter === "ALL" ? events : events.filter(e => e.currency === currentFilter);
+    const box = document.getElementById("eventsContainer");
+    if (!filtered.length) {
+      box.innerHTML = `<div class="event-card"><div class="event-interp">No events loaded for ${currentFilter}. Press <strong>Refresh Now</strong> and check the feed health table for the calendar feed.`;
+      return;
+    }
+    box.innerHTML = filtered.map(ev => {
+      const impCls = ev.impact === "High" ? "pill-bear" : ev.impact === "Medium" ? "pill-warn" : "pill-bull";
+      const surpCls = !ok(ev.surprise_score) ? "neu" : ev.surprise_score > 0 ? "pos" : ev.surprise_score < 0 ? "neg" : "neu";
+      const hasActual = ev.actual && ev.actual.trim() !== "";
+      return `
+        <div class="event-card">
+          <div class="event-top">
+            <span class="event-title">[${ev.currency}] ${ev.title}</span>
+            <span class="pill ${impCls}">${ev.impact || "EVENT"}</span>
+          </div>
+          <div class="event-nums">
+            Actual: <strong>${hasActual ? ev.actual : "Upcoming"}</strong> | Forecast: ${ev.forecast || "--"} | Prev: ${ev.previous || "--"}
+            ${hasActual ? `| Surprise: <span class="${surpCls}">${ok(ev.surprise_score) ? fmtSigned(ev.surprise_score, 1) + "%" : "not scored"}</span>` : ""}
+          </div>
+          <div class="event-interp">${ev.interpretation}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderAuctions(auctions) {
+    const box = document.getElementById("auctionsContainer");
+    if (!auctions.length) {
+      box.innerHTML = `<div class="event-card"><div class="event-interp">Waiting for U.S. Treasury Fiscal Data auction records...</div></div>`;
+      return;
+    }
+    box.innerHTML = auctions.map(a => {
+      const cls = (a.demand_rating || "").includes("STRONG") ? "pill-bull" : (a.demand_rating || "").includes("WEAK") ? "pill-bear" : "pill-warn";
+      const amtB = a.offering_amt ? `$${(a.offering_amt / 1e9).toFixed(1)}B` : "TBD";
+      return `
+        <div class="event-card">
+          <div class="event-top">
+            <span class="event-title">US ${a.security_term} (${a.record_date})</span>
+            <span class="pill ${cls}">${a.demand_rating}</span>
+          </div>
+          <div class="event-nums">
+            Offered: ${amtB} | Bid-to-Cover: <strong>${ok(a.bid_to_cover) ? a.bid_to_cover + "x" : "Pending"}</strong> | High Yield: ${ok(a.high_yield) ? a.high_yield + "%" : "--"} | Indirect: ${a.indirect_pct}%
+          </div>
+          <div class="event-interp">${a.interpretation}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderConclusions(data) {
+    const box = document.getElementById("conclusionsContainer");
+    const leaders = data.currency_leaderboard || [];
+    const scored = leaders.filter(l => ok(l.macro_composite));
+    if (scored.length < 2) { box.innerHTML = `<div class="event-card"><div class="event-interp">Not enough scored currencies yet. Check the feed health table below.</div></div>`; return; }
+    const strongest = scored[0];
+    const weakest = scored[scored.length - 1];
+    const us10 = data.kpis?.US10Y?.value, vix = data.kpis?.VIX?.value;
+    const us30Bias = !ok(us10) || !ok(vix) ? "N/A: US 10Y yield or VIX data is missing." : us10 > 4.85 && vix > 18
+      ? "BEARISH / DEFENSIVE: Elevated 10Y yields and rising VIX pressure US30 valuation multiples."
+      : "CONSTRUCTIVE / NEUTRAL: Controlled bond volatility allows US30 earnings momentum to hold.";
+
+    const divergentPairs = leaders.filter(l => (l.market_confirmation || "").includes("DIVERGENCE"));
+
+    box.innerHTML = `
+      <div class="event-card">
+        <div class="event-top">
+          <span class="event-title">Top Fundamental Pair Divergence</span>
+          <span class="pill pill-bull">${strongest.currency} vs ${weakest.currency}</span>
+        </div>
+        <div class="event-interp">
+          <strong>${strongest.currency}</strong> leads the Macro Composite at <strong>${strongest.macro_composite}</strong> (${strongest.central_bank?.bank} ${strongest.central_bank?.rate}%), while <strong>${weakest.currency}</strong> ranks lowest at <strong>${weakest.macro_composite}</strong>. Look for pullbacks in favor of ${strongest.currency}/${weakest.currency} when price confirms.
+        </div>
+      </div>
+
+      <div class="event-card">
+        <div class="event-top">
+          <span class="event-title">US30 &amp; Cross-Asset Risk Regime</span>
+          <span class="pill pill-warn">US10Y: ${fmt(us10)}% | VIX: ${fmt(vix)}</span>
+        </div>
+        <div class="event-interp">${us30Bias}</div>
+      </div>
+
+      <div class="event-card">
+        <div class="event-top">
+          <span class="event-title">Active Divergence Alerts (${divergentPairs.length})</span>
+          <span class="pill pill-warn">MONITOR</span>
+        </div>
+        <div class="event-interp">
+          ${divergentPairs.length
+            ? divergentPairs.map(d => `<strong>${d.currency}:</strong> ${d.market_confirmation} (Macro ${d.macro_composite} vs FX Basket ${d.fx_basket_strength}).`).join("<br/>")
+            : "All 5 currencies are currently aligned between fundamental macro scores and relative FX basket price action."}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderFeeds(d) {
+    const cls = s => s === "OK" ? "pill-bull" : s === "FAILED" ? "pill-bear" : "pill-warn";
+    document.getElementById("feedBody").innerHTML = d.feeds.map(f => `<tr><td class="text-col">${esc(f.label)}</td><td class="text-col">${esc(f.category)}</td>
+      <td><span class="pill ${cls(f.state)}">${esc(f.state || "NEVER RUN")}</span></td><td>${f.rows ?? "N/A"}</td><td>${ago(f.last_success)}</td>
+      <td>${f.duration_ms != null ? f.duration_ms + " ms" : "N/A"}</td><td class="text-col">${esc(f.message || "")}</td></tr>`).join("");
+  }
+  function renderRefreshResult(r) {
+    if (!r) return;
+    const t = r.tally || {}, parts = ["OK", "PARTIAL", "EMPTY", "FAILED", "SKIPPED"].filter(k => t[k]).map(k => `${t[k]} ${k.toLowerCase()}`);
+    const bad = (r.results || []).filter(x => ["FAILED", "EMPTY", "PARTIAL"].includes(x.state)).map(x => `${x.label}: ${x.message}`);
+    document.getElementById("refreshSummary").innerHTML = `Last refresh (${esc(r.trigger)}) finished ${ago(r.finished)}: <strong>${parts.join(", ")}</strong>. Scores and pair bias recalculated${r.scoring === true ? "" : " (" + esc(r.scoring) + ")"}.`
+      + (bad.length ? `<br><span class="neg">${bad.map(esc).join("<br>")}</span><br>Previous data was kept for any feed that failed or returned nothing.` : "");
+  }
+  function renderPairs(pairs) {
+    document.getElementById("pairsContainer").innerHTML = pairs.map(p => {
+      const cls = p.bias === "BULLISH" ? "pill-bull" : p.bias === "BEARISH" ? "pill-bear" : "pill-warn";
+      return `<div class="event-card"><div class="event-top"><span class="event-title">${esc(p.pair)}</span><span class="pill ${cls}">${esc(p.bias)}${ok(p.spread) ? " (" + fmtSigned(p.spread, 1) + ")" : ""}</span></div>
+        <div class="event-nums">Confirmation: <strong>${esc(p.confirmation)}</strong> | Confidence: <strong>${esc(p.confidence)}</strong></div>
+        <div class="event-interp">${esc(p.reasoning)}<br><em>Invalidation:</em> ${esc(p.invalidation)}</div></div>`;
+    }).join("");
+  }
+  function renderCotNews(d) {
+    document.getElementById("cotContainer").innerHTML = d.cot.length ? `<table><thead><tr><th>CCY</th><th>Net position</th><th>Weekly change</th><th>% of open interest</th><th>Report date</th></tr></thead><tbody>${d.cot.map(c => `<tr><td><strong>${c.ccy}</strong></td><td class="${c.net > 0 ? "pos" : "neg"}">${fmt(c.net, 0)}</td><td>${ok(c.net_change) ? fmtSigned(c.net_change, 0) : "N/A"}</td><td>${ok(c.net_pct_oi) ? c.net_pct_oi + "%" : "N/A"}</td><td>${esc(c.report_date)}</td></tr>`).join("")}</tbody></table>` : `<div class="event-interp">No COT data yet (weekly CFTC feed).</div>`;
+    document.getElementById("newsContainer").innerHTML = d.news.length ? d.news.map(n => `<div class="event-card"><div class="event-top"><span class="event-title"><a href="${esc(n.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(n.title)}</a></span></div><div class="event-nums">${esc(n.source)} · ${ago(n.published)}</div></div>`).join("") : `<div class="event-interp">No headlines yet.</div>`;
+  }
+  function renderAll(data) {
+    document.getElementById("lastUpdatedBadge").textContent = "UPDATED: " + new Date(data.last_updated).toLocaleTimeString();
+    const need = []; if (!data.keys_configured?.fred) need.push("FRED_API_KEY"); if (!data.keys_configured?.twelvedata) need.push("TWELVE_DATA_API_KEY");
+    const banner = document.getElementById("apiKeyBanner"); banner.style.display = need.length ? "block" : "none";
+    if (need.length) document.getElementById("bannerText").textContent = "Missing: " + need.join(", ") + ".";
+    renderKPIs(data.kpis); renderLeaderboard(data.currency_leaderboard); renderGlobalBonds(data.kpis, data.central_banks); renderEvents(data.economic_calendar);
+    renderAuctions(data.treasury_auctions); renderConclusions(data); renderFeeds(data); renderPairs(data.pair_intelligence); renderCotNews(data);
+    if (!refreshing) renderRefreshResult(data.last_refresh);
+  }
+  async function loadDashboard() {
+    try {
+      const resp = await fetch(`${API_BASE}/api/dashboard`);
+      if (!resp.ok) throw new Error("Backend unavailable");
+      cachedData = await resp.json();
+      document.getElementById("dataModeBadge").textContent = cachedData.refresh_running ? "REFRESHING…" : "ENGINE CONNECTED";
+      document.getElementById("statusDot").style.background = "var(--bull)";
+      renderAll(cachedData);
+    } catch (err) {
+      document.getElementById("dataModeBadge").textContent = cachedData ? "ENGINE OFFLINE: SHOWING LAST RECEIVED DATA" : "ENGINE OFFLINE: START UVICORN";
+      document.getElementById("statusDot").style.background = "var(--warn)";
+      if (cachedData) renderAll(cachedData);
+    }
+  }
+  async function manualRefresh() {
+    if (refreshing) return;
+    refreshing = true; secondsLeft = 60;
+    const btn = document.getElementById("refreshBtn"); btn.disabled = true; btn.textContent = "Refreshing…";
+    document.getElementById("refreshSummary").textContent = "Refreshing all feeds, then recalculating scores and pair bias…";
+    try {
+      const resp = await fetch(`${API_BASE}/api/refresh`, { method: "POST" });
+      const body = await resp.json();
+      if (resp.status === 409) document.getElementById("refreshSummary").textContent = body.message;
+      else if (!resp.ok) throw new Error("HTTP " + resp.status);
+      else renderRefreshResult(body);
+    } catch (e) {
+      document.getElementById("refreshSummary").innerHTML = `<span class="neg">Refresh request failed: ${esc(e.message)}. Showing the last data received.</span>`;
+    }
+    const keep = document.getElementById("refreshSummary").innerHTML;
+    await loadDashboard();
+    document.getElementById("refreshSummary").innerHTML = keep;
+    refreshing = false; btn.disabled = false; btn.textContent = "Refresh Now";
+  }
+
+  setInterval(() => {
+    secondsLeft--;
+    if (secondsLeft <= 0) { secondsLeft = 60; if (!refreshing) loadDashboard(); }
+    const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0"), secs = String(secondsLeft % 60).padStart(2, "0");
+    document.getElementById("countdownBadge").textContent = `AUTO-CHECK: ${mins}:${secs}`;
+  }, 1000);
+
+  loadDashboard();
+</script>
+</body>
+</html>

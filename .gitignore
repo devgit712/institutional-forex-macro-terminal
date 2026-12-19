@@ -1,0 +1,25 @@
+node_modules/
+.venv/
+.env
+.env.*
+!.env.example
+.DS_Store
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime files
+*.log
+.DS_Store
