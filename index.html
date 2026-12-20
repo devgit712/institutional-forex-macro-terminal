@@ -193,6 +193,34 @@
     #inlineChartHead h3 { font-size: 14px; }
     #inlineChartBox { display: none; height: 78vh; min-height: 540px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
     #chartBox { height: calc(100vh - 150px); min-height: 420px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  
+    .equity-table-wrap { overflow-x:auto; }
+    .equity-table { min-width:1180px; }
+    .equity-table td, .equity-table th { white-space:nowrap; }
+    .equity-symbol { color:var(--accent-cyan); font-weight:800; cursor:pointer; }
+    .sparkline { width:92px; height:28px; }
+    .earnings-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:10px; }
+    .earnings-card { background:var(--bg-card); border:1px solid var(--border); border-radius:5px; padding:10px; }
+    .earnings-card h4 { color:var(--accent-cyan); margin-bottom:7px; }
+    .earnings-card table td, .earnings-card table th { padding:5px 4px; font-size:11px; }
+    .corp-news-list { max-height:380px; overflow-y:auto; }
+    .corp-news-list a { color:var(--text-main); text-decoration:none; }
+    .corp-news-list a:hover { color:var(--accent-cyan); }
+    .corp-news-filters { display:flex; flex-wrap:wrap; gap:6px; margin:9px 0 11px; }
+    .corp-news-filter { padding:6px 9px; font-size:10px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-muted); }
+    .corp-news-filter.active { border-color:var(--accent-cyan); color:var(--accent-cyan); }
+    .corp-impact-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:9px; }
+    .corp-impact { border:1px solid var(--border); background:var(--bg-card); padding:7px; min-width:0; }
+    .corp-impact strong { display:block; font-size:10px; margin-bottom:4px; }
+    .corp-impact span { font-size:10px; font-weight:800; }
+    .corp-impact small { display:block; color:var(--text-muted); font-size:9px; line-height:1.35; margin-top:4px; }
+    /* Corporate news: enlarge the complete visible article text only. */
+    .corp-news-list .event-title { font-size:16px; line-height:1.5; }
+    .corp-news-meta { color:var(--text-muted); font-size:13px; line-height:1.5; margin-top:6px; }
+    .corp-news-analysis { color:var(--text-main); font-size:15px; line-height:1.7; margin-top:9px; }
+    @media(max-width:700px){ .corp-impact-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    .section-note { color:var(--text-muted); font-size:11px; margin-top:6px; }
+
   </style>
 </head>
 <body>
@@ -335,6 +363,43 @@
     <div id="inlineChartBox"></div>
   </div>
 </div>
+
+
+  <!-- Independent US equities and corporate earnings dashboard -->
+  <section class="panel" id="equitiesIntelligence" style="margin-top:16px">
+    <div class="panel-header">
+      <div><div class="panel-title">US Equities &amp; Corporate Earnings Intelligence</div>
+      <div class="panel-sub">Yahoo Finance quote, company earnings history and corporate headlines · separate from the FX/macro workflow</div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge" id="equityUpdated">EQUITIES: WAITING</span><button id="equityRefreshBtn" type="button" onclick="refreshEquities()">Refresh Equities</button></div>
+    </div>
+    <div class="equity-table-wrap">
+      <table class="equity-table"><thead><tr><th>Symbol</th><th>Last Price</th><th>Change (%)</th><th>Change</th><th>Currency</th><th>Market Time</th><th>Volume</th><th>Avg Vol (3M)</th><th>Day Range</th><th>52-Wk Range</th><th>Day Chart</th><th>Market Cap</th></tr></thead>
+      <tbody id="equityQuotesBody"><tr><td colspan="12">Loading Yahoo Finance equity quotes…</td></tr></tbody></table>
+    </div>
+    <div class="section-note" id="equitySourceNote">Quote data is supplied by Yahoo Finance where available. Unavailable fields are shown as N/A; values are not simulated.</div>
+  </section>
+
+  <div class="grid-2" style="margin-top:16px">
+    <section class="panel">
+      <div class="panel-header"><div><div class="panel-title">Corporate Earnings Calendar &amp; History</div><div class="panel-sub">Upcoming report dates, analyst estimates and reported actual EPS/revenue where Yahoo exposes them</div></div></div>
+      <div class="earnings-grid" id="earningsCards"><div class="event-interp">Loading earnings data…</div></div>
+      <div class="section-note">Forecasts are analyst consensus estimates, not company guidance. Actuals are only displayed after reported results; missing provider fields remain N/A.</div>
+    </section>
+    <section class="panel">
+      <div class="panel-header"><div><div class="panel-title">Corporate News &amp; US Index Impact</div><div class="panel-sub">Company earnings and material developments with potential SP500, NAS100, US30 and VIX implications</div></div></div>
+      <div class="corp-news-filters" id="corporateNewsFilters">
+        <button type="button" class="corp-news-filter active" data-corp-filter="ALL">All Company News</button>
+        <button type="button" class="corp-news-filter" data-corp-filter="Upcoming Earnings">Upcoming Earnings</button>
+        <button type="button" class="corp-news-filter" data-corp-filter="Earnings Results">Earnings Results</button>
+        <button type="button" class="corp-news-filter" data-corp-filter="Corporate Actions">Corporate Actions</button>
+        <button type="button" class="corp-news-filter" data-corp-filter="Financial Performance">Financial Performance</button>
+        <button type="button" class="corp-news-filter" data-corp-filter="Market Moving News">Market Moving News</button>
+      </div>
+      <div class="corp-news-list" id="corporateNewsList"><div class="event-interp">Loading company headlines…</div></div>
+      <div class="section-note">Index effects are cautious headline-based scenarios, not guaranteed forecasts. Confirm the full article, earnings versus consensus, current index weights and actual price reaction. VIX reflects broad implied volatility, not one company's news alone.</div>
+    </section>
+  </div>
+
 </div><!-- /dashboardHome -->
 
 <div id="chartView">
@@ -871,6 +936,101 @@ function mountTradingView(container, symbol) {
   renderMarkets();
   renderPairStrip();
   loadDashboard();
+
+
+  // ================= US EQUITIES & EARNINGS =================
+  const equityFmt = (v, d=2) => (v === null || v === undefined || !Number.isFinite(Number(v))) ? 'N/A' : Number(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+  const equityCompact = v => (v === null || v === undefined || !Number.isFinite(Number(v))) ? 'N/A' : Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:2}).format(Number(v));
+  const equityDate = v => v ? new Date(v).toLocaleString() : 'N/A';
+  function sparkline(values) {
+    const a=(values||[]).filter(v=>Number.isFinite(Number(v))).map(Number);
+    if(a.length<2) return '<span class="neu">N/A</span>';
+    const min=Math.min(...a), max=Math.max(...a), span=max-min||1;
+    const pts=a.map((v,i)=>`${(i/(a.length-1))*88+2},${24-((v-min)/span)*20}`).join(' ');
+    return `<svg class="sparkline" viewBox="0 0 92 28" aria-label="Recent daily price chart"><polyline points="${pts}" fill="none" stroke="${a[a.length-1]>=a[0]?'#10b981':'#ef4444'}" stroke-width="2"/></svg>`;
+  }
+  function renderEquityQuotes(rows) {
+    const body=document.getElementById('equityQuotesBody');
+    if(!rows?.length){body.innerHTML='<tr><td colspan="12">No Yahoo Finance quote data returned yet. Use Refresh Equities to retry.</td></tr>';return;}
+    body.innerHTML=rows.map(q=>{
+      const pct=Number(q.change_pct), cls=Number.isFinite(pct)?(pct>0?'pos':pct<0?'neg':'neu'):'neu';
+      return `<tr><td><span class="equity-symbol" onclick="openEquityChart('${esc(q.symbol)}')">${esc(q.symbol)}</span></td><td>${equityFmt(q.last_price)}</td><td class="${cls}">${Number.isFinite(pct)?(pct>0?'+':'')+equityFmt(pct,2)+'%':'N/A'}</td><td class="${cls}">${q.change==null?'N/A':(q.change>0?'+':'')+equityFmt(q.change)}</td><td>${esc(q.currency||'N/A')}</td><td>${equityDate(q.market_time)}</td><td>${equityCompact(q.volume)}</td><td>${equityCompact(q.avg_volume_3m)}</td><td>${equityFmt(q.day_low)} – ${equityFmt(q.day_high)}</td><td>${equityFmt(q.week52_low)} – ${equityFmt(q.week52_high)}</td><td>${sparkline(q.day_chart)}</td><td>${equityCompact(q.market_cap)}</td></tr>`;
+    }).join('');
+  }
+  function renderEarnings(rows) {
+    const root=document.getElementById('earningsCards');
+    if(!rows?.length){root.innerHTML='<div class="event-interp">No earnings data received yet.</div>';return;}
+    root.innerHTML=rows.map(e=>{
+      const eps=(e.eps_history||[]).slice(0,4);
+      const rev=(e.revenue_history||[]).slice(0,4);
+      return `<article class="earnings-card"><h4>${esc(e.symbol)} · ${esc(e.company||'')}</h4>
+        <div class="event-nums">Next earnings: <strong>${esc(e.upcoming_date||'N/A')}</strong></div>
+        <div class="event-nums">Consensus EPS: <strong>${equityFmt(e.eps_forecast,2)}</strong> · Revenue forecast: <strong>${equityCompact(e.revenue_forecast)}</strong></div>
+        <table><thead><tr><th>Quarter</th><th>EPS Forecast</th><th>EPS Actual</th><th>Surprise</th></tr></thead><tbody>${eps.length?eps.map(x=>`<tr><td>${esc(x.period||'N/A')}</td><td>${equityFmt(x.forecast,2)}</td><td>${equityFmt(x.actual,2)}</td><td>${x.surprise_pct==null?'N/A':equityFmt(x.surprise_pct,2)+'%'}</td></tr>`).join(''):'<tr><td colspan="4">Historical EPS not available</td></tr>'}</tbody></table>
+        <table style="margin-top:7px"><thead><tr><th>Revenue period</th><th>Actual revenue</th></tr></thead><tbody>${rev.length?rev.map(x=>`<tr><td>${esc(x.period||'N/A')}</td><td>${equityCompact(x.actual)}</td></tr>`).join(''):'<tr><td colspan="2">Reported revenue history not available</td></tr>'}</tbody></table>
+      </article>`;
+    }).join('');
+  }
+  let corporateNewsRows = [];
+  let corporateNewsFilter = 'ALL';
+  function renderCorporateNews(rows) {
+    corporateNewsRows = Array.isArray(rows) ? rows : [];
+    const root=document.getElementById('corporateNewsList');
+    const filtered = corporateNewsFilter === 'ALL' ? corporateNewsRows : corporateNewsRows.filter(n => n.category === corporateNewsFilter);
+    document.querySelectorAll('[data-corp-filter]').forEach(b => b.classList.toggle('active', b.dataset.corpFilter === corporateNewsFilter));
+    if (!filtered.length) { root.innerHTML='<div class="event-interp">No items currently match this company-news filter. Refresh Equities to check for updates.</div>'; return; }
+    const biasClass = b => b === 'BULLISH' ? 'pos' : b === 'BEARISH' ? 'neg' : 'neu';
+    root.innerHTML=filtered.map(n=>{
+      const impact=n.market_impact||{};
+      const cards=[['S&P 500','SP500'],['NASDAQ 100','NAS100'],['US30','US30'],['VIX','VIX']].map(([label,key])=>{
+        const item=impact[key]||{}; const bias=item.bias||'NEUTRAL';
+        return `<div class="corp-impact"><strong>${label}</strong><span class="${biasClass(bias)}">${esc(bias)}</span><small>${esc(item.reason||'No directional assessment available.')}</small></div>`;
+      }).join('');
+      const headline=n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
+      return `<article class="event-card" style="margin-bottom:9px;padding:10px"><div class="event-top"><span class="event-title">${headline}</span></div>
+        <div class="corp-news-meta">${esc(n.symbol||'')} · ${esc(n.category||'Company News')} · ${esc(n.publisher||'Yahoo Finance')} · ${equityDate(n.published)}</div>
+        <div class="corp-news-analysis"><strong>Development assessment:</strong> ${esc(n.summary||'Headline requires full-source review.')}<br><strong>Horizon:</strong> ${esc(n.horizon||'Unconfirmed')} · <strong>Confidence:</strong> ${esc(n.confidence||'LOW')}</div>
+        <div class="corp-impact-grid">${cards}</div>
+        <div class="corp-news-analysis">${esc(n.method||'Headline assessment only; verify the full source and live market response.')}</div></article>`;
+    }).join('');
+  }
+  document.getElementById('corporateNewsFilters')?.addEventListener('click', e => {
+    const button=e.target.closest('[data-corp-filter]'); if(!button) return;
+    corporateNewsFilter=button.dataset.corpFilter; renderCorporateNews(corporateNewsRows);
+  });
+  async function loadEquities() {
+    try {
+      const r=await fetch('/api/equities',{cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status);
+      const d=await r.json(); renderEquityQuotes(d.quotes); renderEarnings(d.earnings); renderCorporateNews(d.news);
+      document.getElementById('equityUpdated').textContent='UPDATED: '+(d.updated_at?new Date(d.updated_at).toLocaleTimeString():'NO QUOTES');
+      document.getElementById('equitySourceNote').textContent=d.source||'Yahoo Finance data';
+    } catch(e) { document.getElementById('equityUpdated').textContent='FEED UNAVAILABLE'; }
+  }
+  async function refreshEquities() {
+    const b=document.getElementById('equityRefreshBtn'); b.disabled=true; b.textContent='Refreshing…';
+    try { const r=await fetch('/api/equities/refresh',{method:'POST'}); const d=await r.json(); if(!r.ok) throw new Error(d.message||'Refresh failed'); await loadEquities(); }
+    catch(e){document.getElementById('equityUpdated').textContent='REFRESH FAILED'; console.error('Equities refresh:',e);}
+    finally {b.disabled=false;b.textContent='Refresh Equities';}
+  }
+  function openEquityChart(symbol) {
+    // Use the existing in-page TradingView chart panel; do not open a new tab.
+    const map={BA:'NYSE:BA',AMGN:'NASDAQ:AMGN',V:'NYSE:V',HD:'NYSE:HD',AAPL:'NASDAQ:AAPL',CAT:'NYSE:CAT',JPM:'NYSE:JPM',UNH:'NYSE:UNH',MSFT:'NASDAQ:MSFT',GS:'NYSE:GS'};
+    const tv=map[symbol]; if(!tv) return;
+    const chartBox=document.getElementById('chartBox');
+    document.getElementById('chartTitle').textContent=symbol+' · US Equity';
+    document.getElementById('chartSym').textContent='TradingView · '+tv;
+    document.getElementById('dashboardHome').style.display='none';
+    document.getElementById('chartView').style.display='block'; window.scrollTo(0,0);
+    chartBox.innerHTML='';
+    const wrap=document.createElement('div'); wrap.className='tradingview-widget-container'; wrap.style.cssText='width:100%;height:100%;min-height:700px';
+    const widget=document.createElement('div'); widget.className='tradingview-widget-container__widget'; widget.style.cssText='width:100%;height:100%;min-height:700px'; wrap.appendChild(widget);
+    const script=document.createElement('script'); script.async=true; script.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+    script.textContent=JSON.stringify({autosize:true,symbol:tv,interval:'D',timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',allow_symbol_change:true,support_host:'https://www.tradingview.com'});
+    wrap.appendChild(script); chartBox.appendChild(wrap);
+  }
+  // Load independently; it does not alter the existing macro refresh lifecycle.
+  document.addEventListener('DOMContentLoaded',()=>{loadEquities(); setInterval(loadEquities,60000);});
+
 </script>
 </body>
 </html>

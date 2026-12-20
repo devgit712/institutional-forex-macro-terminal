@@ -1,7 +1,7 @@
 """Institutional Forex & Macro Intelligence Engine.
 Data-integrity rules: no hard-coded keys, no simulated values, missing data is NULL (shown as N/A, never zero),
 and a failed or empty provider response never overwrites data that was already stored."""
-import asyncio, itertools, os, re, sqlite3, time
+import asyncio, itertools, json, os, re, sqlite3, time
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -87,6 +87,9 @@ def init_db():
     CREATE TABLE IF NOT EXISTS news_items (url TEXT PRIMARY KEY, source TEXT, title TEXT, published TEXT, fetched_at TEXT);
     CREATE TABLE IF NOT EXISTS cot_positions (report_date TEXT, ccy TEXT, longs REAL, shorts REAL, net REAL, open_interest REAL, PRIMARY KEY (report_date, ccy));
     CREATE TABLE IF NOT EXISTS feed_status (name TEXT PRIMARY KEY, state TEXT, rows INTEGER, message TEXT, last_attempt TEXT, last_success TEXT, duration_ms INTEGER);
+    CREATE TABLE IF NOT EXISTS equity_quotes (symbol TEXT PRIMARY KEY, company TEXT, quote_json TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS equity_earnings (symbol TEXT PRIMARY KEY, earnings_json TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS corporate_news (url TEXT PRIMARY KEY, symbol TEXT, title TEXT, publisher TEXT, published TEXT, updated_at TEXT NOT NULL);
     """)
     for table, col, typ in [("market_snapshots", "source", "TEXT"), ("market_snapshots", "mode", "TEXT"), ("market_snapshots", "unit", "TEXT"), ("market_snapshots", "obs", "TEXT"),
                             ("economic_events", "source", "TEXT")]:
@@ -440,6 +443,221 @@ def build_pairs(scores: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         out.append(row)
     return out
 
+
+
+# ============================ 7. US EQUITIES & CORPORATE EARNINGS ============================
+EQUITY_UNIVERSE = {
+    "BA": "Boeing", "AMGN": "Amgen", "V": "Visa", "HD": "Home Depot",
+    "AAPL": "Apple", "CAT": "Caterpillar", "JPM": "JPMorgan Chase",
+    "UNH": "UnitedHealth Group", "MSFT": "Microsoft", "GS": "Goldman Sachs",
+}
+YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{}"
+YAHOO_SUMMARY = "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{}"
+
+
+def _yahoo_raw(obj):
+    """Unwrap Yahoo quoteSummary/chart optional fields without inventing missing values."""
+    return obj if isinstance(obj, dict) else {}
+
+
+async def _fetch_equity(symbol: str, client: httpx.AsyncClient):
+    chart_task = client.get(YAHOO_CHART.format(symbol), params={"range": "5d", "interval": "1d", "events": "div,splits"}, timeout=18)
+    summary_task = client.get(f"https://query1.finance.yahoo.com/v10/finance/quoteSummary/{symbol}", params={"modules": "price,summaryDetail,defaultKeyStatistics,calendarEvents,earningsHistory,earningsTrend,incomeStatementHistoryQuarterly"}, timeout=18)
+    news_task = client.get("https://query1.finance.yahoo.com/v1/finance/search", params={"q": symbol, "quotesCount": 0, "newsCount": 8}, timeout=18)
+    chart_r, summary_r, news_r = await asyncio.gather(chart_task, summary_task, news_task, return_exceptions=True)
+
+    quote = {"symbol": symbol, "company": EQUITY_UNIVERSE[symbol], "currency": "USD", "source": "Yahoo Finance", "market_time": None,
+             "last_price": None, "change": None, "change_pct": None, "volume": None, "avg_volume_3m": None,
+             "day_low": None, "day_high": None, "week52_low": None, "week52_high": None, "market_cap": None, "day_chart": []}
+    if not isinstance(chart_r, Exception) and chart_r.status_code == 200:
+        try:
+            root = chart_r.json()["chart"]["result"][0]
+            meta = root.get("meta", {})
+            indicators = root.get("indicators", {}).get("quote", [{}])[0]
+            closes = [v for v in (indicators.get("close") or []) if isinstance(v, (int, float))]
+            quote.update({
+                "company": meta.get("longName") or meta.get("shortName") or EQUITY_UNIVERSE[symbol],
+                "currency": meta.get("currency") or "USD",
+                "market_time": datetime.fromtimestamp(meta["regularMarketTime"], timezone.utc).isoformat() if meta.get("regularMarketTime") else None,
+                "last_price": meta.get("regularMarketPrice"),
+                "change": (meta.get("regularMarketPrice") - meta.get("chartPreviousClose")) if isinstance(meta.get("regularMarketPrice"), (int,float)) and isinstance(meta.get("chartPreviousClose"), (int,float)) else None,
+                "change_pct": ((meta.get("regularMarketPrice") / meta.get("chartPreviousClose") - 1) * 100) if isinstance(meta.get("regularMarketPrice"), (int,float)) and isinstance(meta.get("chartPreviousClose"), (int,float)) and meta.get("chartPreviousClose") else None,
+                "volume": (indicators.get("volume") or [None])[-1],
+                "day_low": meta.get("regularMarketDayLow"), "day_high": meta.get("regularMarketDayHigh"),
+                "week52_low": meta.get("fiftyTwoWeekLow"), "week52_high": meta.get("fiftyTwoWeekHigh"),
+                "day_chart": closes[-5:],
+            })
+        except (KeyError, IndexError, TypeError, ValueError):
+            pass
+
+    earnings = {"symbol": symbol, "company": quote["company"], "source": "Yahoo Finance", "upcoming_date": None,
+                "eps_history": [], "revenue_history": [], "eps_forecast": None, "revenue_forecast": None,
+                "updated_at": iso(), "note": "Yahoo Finance may omit some earnings fields; unavailable values are shown as N/A."}
+    if not isinstance(summary_r, Exception) and summary_r.status_code == 200:
+        try:
+            result = summary_r.json().get("quoteSummary", {}).get("result") or []
+            modules = result[0] if result else {}
+            price = modules.get("price", {})
+            detail = modules.get("summaryDetail", {})
+            stats = modules.get("defaultKeyStatistics", {})
+            quote["market_cap"] = (price.get("marketCap") or {}).get("raw")
+            quote["avg_volume_3m"] = (detail.get("averageVolume") or {}).get("raw")
+            quote["company"] = (price.get("longName") or {}).get("raw") or quote["company"]
+            earnings["company"] = quote["company"]
+            cal = modules.get("calendarEvents", {}).get("earnings", {})
+            dates = cal.get("earningsDate") or []
+            if dates:
+                earnings["upcoming_date"] = (dates[0].get("fmt") or dates[0].get("raw"))
+            history = modules.get("earningsHistory", {}).get("history") or []
+            for row in history:
+                eps_actual = (row.get("epsActual") or {}).get("raw")
+                eps_est = (row.get("epsEstimate") or {}).get("raw")
+                earnings["eps_history"].append({"period": (row.get("quarter") or {}).get("fmt"), "actual": eps_actual,
+                    "forecast": eps_est, "surprise_pct": (row.get("surprisePercent") or {}).get("raw")})
+            trend = modules.get("earningsTrend", {}).get("trend") or []
+            for row in trend:
+                if row.get("period") in ("0q", "+1q"):
+                    earnings["eps_forecast"] = (row.get("earningsEstimate", {}).get("avg") or {}).get("raw")
+                    earnings["revenue_forecast"] = (row.get("revenueEstimate", {}).get("avg") or {}).get("raw")
+                    break
+            income = modules.get("incomeStatementHistoryQuarterly", {}).get("incomeStatementHistory") or []
+            for row in income:
+                rev = row.get("totalRevenue") or {}
+                earnings["revenue_history"].append({"period": (row.get("endDate") or {}).get("fmt"), "actual": rev.get("raw")})
+        except (KeyError, IndexError, TypeError, ValueError):
+            pass
+
+    news_items = []
+    if not isinstance(news_r, Exception) and news_r.status_code == 200:
+        try:
+            for item in news_r.json().get("news", []):
+                link = item.get("link")
+                if link and link.startswith("http"):
+                    news_items.append({"symbol": symbol, "url": link, "title": item.get("title", ""),
+                        "publisher": (item.get("publisher") or "Yahoo Finance"),
+                        "published": datetime.fromtimestamp(item["providerPublishTime"], timezone.utc).isoformat() if item.get("providerPublishTime") else None})
+        except (TypeError, ValueError):
+            pass
+    return quote, earnings, news_items
+
+
+async def refresh_equities_data():
+    headers = {"User-Agent": UA, "Accept": "application/json"}
+    async with httpx.AsyncClient(headers=headers, follow_redirects=True) as client:
+        results = await asyncio.gather(*(_fetch_equity(s, client) for s in EQUITY_UNIVERSE), return_exceptions=True)
+    conn = db(); cur = conn.cursor(); saved_quotes = saved_earnings = saved_news = 0
+    for result in results:
+        if isinstance(result, Exception):
+            continue
+        quote, earnings, news_items = result
+        # A failed quote response must not replace a previously stored valid quote.
+        if quote.get("last_price") is not None:
+            cur.execute("INSERT OR REPLACE INTO equity_quotes VALUES (?,?,?,?)", (quote["symbol"], quote["company"], json.dumps(quote), iso()))
+            saved_quotes += 1
+        # Earnings payload is useful even when some fields are legitimately unavailable.
+        cur.execute("INSERT OR REPLACE INTO equity_earnings VALUES (?,?,?)", (earnings["symbol"], json.dumps(earnings), iso()))
+        saved_earnings += 1
+        for item in news_items:
+            cur.execute("INSERT OR IGNORE INTO corporate_news VALUES (?,?,?,?,?,?)", (item["url"], item["symbol"], item["title"], item["publisher"], item["published"], iso()))
+            saved_news += cur.rowcount
+    conn.commit(); conn.close()
+    return {"quotes_updated": saved_quotes, "earnings_updated": saved_earnings, "news_added": saved_news, "symbols": len(EQUITY_UNIVERSE)}
+
+
+# Headline-only corporate classification and transparent index transmission map.
+# This is deliberately conservative: it is not an AI summary and does not claim
+# to know the full article or guarantee a market reaction.
+_CORP_POSITIVE = re.compile(r"\b(beat|beats|beating|exceed|exceeds|record profit|profit rises|profit growth|revenue growth|raises guidance|upgrade|upgraded|approval|approved|wins contract|new contract|buyback|share repurchase|dividend increase|acquire|acquisition|merger|strong demand|surge|surges|growth accelerates)\b", re.I)
+_CORP_NEGATIVE = re.compile(r"\b(miss|misses|missed|below expectations|cuts guidance|lowers guidance|downgrade|downgraded|loss widens|profit falls|revenue falls|revenue decline|layoffs|recall|investigation|probe|lawsuit|sued|fraud|fine|penalty|bankruptcy|default|weak demand|warning|outage|breach|cyberattack)\b", re.I)
+_CORP_EARNINGS = re.compile(r"\b(earnings|quarterly results|eps|revenue|profit|sales|guidance|financial results|forecast)\b", re.I)
+_CORP_ACTIONS = re.compile(r"\b(merger|acquisition|acquire|takeover|buyback|share repurchase|dividend|spin.?off|restructur|ceo|chief executive|appoint|resign|leadership|joint venture)\b", re.I)
+_CORP_FINANCIAL = re.compile(r"\b(cash flow|debt|margin|profitability|balance sheet|credit rating|analyst estimate|analyst price target|sales growth|revenue growth|capital expenditure)\b", re.I)
+_CORP_MARKET = re.compile(r"\b(regulator|regulatory|investigation|probe|lawsuit|antitrust|recall|contract|product launch|approval|sanction|cyberattack|data breach|factory|strike|supply chain|warning|outage|tariff)\b", re.I)
+_NASDAQ_100_WATCH = {"AAPL", "MSFT", "AMGN"}
+_DOW_WATCH = set(EQUITY_UNIVERSE)
+
+def corporate_news_analysis(symbol: str, title: str) -> Dict[str, Any]:
+    text = title or ""
+    category = ("Earnings Results" if _CORP_EARNINGS.search(text) else
+                "Corporate Actions" if _CORP_ACTIONS.search(text) else
+                "Financial Performance" if _CORP_FINANCIAL.search(text) else
+                "Market Moving News" if _CORP_MARKET.search(text) else "Company News")
+    positive, negative = bool(_CORP_POSITIVE.search(text)), bool(_CORP_NEGATIVE.search(text))
+    tone = "positive" if positive and not negative else "negative" if negative and not positive else "unclear"
+    # Only directional headlines receive directional index labels. Otherwise we
+    # explicitly report no clear directional edge rather than fabricate one.
+    direction = "BULLISH" if tone == "positive" else "BEARISH" if tone == "negative" else "NEUTRAL"
+    confidence = "MEDIUM" if tone != "unclear" and (category in ("Earnings Results", "Corporate Actions", "Market Moving News")) else "LOW"
+    horizon = "Intraday to short-term" if category in ("Earnings Results", "Market Moving News") else "Short to medium-term" if category in ("Corporate Actions", "Financial Performance") else "Intraday; confirmation required"
+    spx_reason = "The monitored company is an S&P 500 constituent; a material repricing may contribute to index performance, with effect moderated by index weight."
+    if symbol in _NASDAQ_100_WATCH:
+        ndx = direction
+        ndx_reason = "The company has direct large-cap Nasdaq-100 exposure; a material repricing can affect the index, subject to its current index weight."
+    else:
+        ndx = "NEUTRAL"
+        ndx_reason = "No direct Nasdaq-100 constituent impact is assumed for this monitored ticker; only broader sector or sentiment spillover is possible."
+    if symbol in _DOW_WATCH:
+        dow = direction
+        dow_reason = "The monitored company is a Dow component; a material repricing can affect the price-weighted index, subject to its share price and divisor mechanics."
+    else:
+        dow = "NEUTRAL"
+        dow_reason = "No direct Dow component impact is assumed; broader sentiment spillover is possible."
+    vix = "BEARISH" if tone == "positive" else "BULLISH" if tone == "negative" else "NEUTRAL"
+    vix_reason = ("A clearly positive company-specific headline may reduce perceived event risk at the margin; broader volatility drivers still dominate VIX." if tone == "positive" else
+                 "A clearly negative headline may increase single-name and sector risk perception; VIX rises only if uncertainty broadens to the index level." if tone == "negative" else
+                 "The headline does not establish a directional volatility signal. VIX depends on broad index-option demand and aggregate risk, not one company headline alone.")
+    return {
+        "category": category,
+        "tone": tone,
+        "summary": "Headline-based signal only: " + ("positive wording detected." if tone == "positive" else "negative wording detected." if tone == "negative" else "the headline alone does not establish a clear positive or negative direction."),
+        "market_impact": {
+            "SP500": {"bias": direction, "reason": spx_reason},
+            "NAS100": {"bias": ndx, "reason": ndx_reason},
+            "US30": {"bias": dow, "reason": dow_reason},
+            "VIX": {"bias": vix, "reason": vix_reason},
+        },
+        "horizon": horizon,
+        "confidence": confidence,
+        "method": "Conservative keyword-based headline assessment; open the source and confirm against price action, index weights and market expectations."
+    }
+
+@app.get("/api/equities")
+def get_equities():
+    conn = db(); cur = conn.cursor()
+    quotes = [json.loads(r[0]) for r in cur.execute("SELECT quote_json FROM equity_quotes ORDER BY symbol")]
+    earnings = [json.loads(r[0]) for r in cur.execute("SELECT earnings_json FROM equity_earnings ORDER BY symbol")]
+    news = [dict(r) for r in cur.execute("SELECT symbol,url,title,publisher,published FROM corporate_news ORDER BY COALESCE(published,updated_at) DESC LIMIT 80")]
+    for item in news:
+        item.update(corporate_news_analysis(item.get("symbol", ""), item.get("title", "")))
+    # Surface upcoming reporting dates in the same company-news filter without
+    # pretending a scheduled event already has a bullish/bearish outcome.
+    for e in earnings:
+        if e.get("upcoming_date"):
+            news.append({"symbol": e.get("symbol"), "url": "", "title": f"Upcoming earnings: {e.get('company') or e.get('symbol')} — {e['upcoming_date']}",
+                         "publisher": "Yahoo Finance earnings calendar", "published": None, "category": "Upcoming Earnings",
+                         "tone": "unclear", "summary": "Scheduled earnings event. Direction is unknown until the company reports and the results are compared with expectations.",
+                         "market_impact": {"SP500": {"bias": "NEUTRAL", "reason": "The event may matter according to company index weight, but the result and price reaction are not yet known."},
+                                           "NAS100": {"bias": "NEUTRAL", "reason": "The event may matter if the company has Nasdaq-100 exposure; the earnings outcome is not yet known."},
+                                           "US30": {"bias": "NEUTRAL", "reason": "The event may matter if the company is a Dow component; the earnings outcome is not yet known."},
+                                           "VIX": {"bias": "NEUTRAL", "reason": "An earnings event can create single-stock event risk, but no directional VIX call is justified before the result."}},
+                         "horizon": "Event date / immediate reaction", "confidence": "LOW",
+                         "method": "Calendar event, not a directional forecast."})
+    news.sort(key=lambda x: x.get("published") or "9999", reverse=True)
+    latest = cur.execute("SELECT MAX(updated_at) FROM equity_quotes").fetchone()[0]
+    conn.close()
+    return {"quotes": quotes, "earnings": earnings, "news": news[:100], "updated_at": latest,
+            "symbols": list(EQUITY_UNIVERSE), "source": "Yahoo Finance (unofficial endpoints; availability and fields may vary)"}
+
+
+@app.post("/api/equities/refresh")
+async def refresh_equities_endpoint():
+    try:
+        result = await refresh_equities_data()
+        return {"status": "completed", **result, "updated_at": iso()}
+    except Exception as e:
+        return JSONResponse({"status": "error", "message": safe_err(e)}, status_code=502)
+
+
 # ============================ 6. API ============================
 async def scheduled(names, trigger):
     await refresh_all(names, trigger)
@@ -448,10 +666,12 @@ async def scheduled(names, trigger):
 async def startup_event():
     init_db()
     asyncio.create_task(refresh_all(None, "startup"))
+    asyncio.create_task(refresh_equities_data())
     sched = AsyncIOScheduler()
     jobs = [(["twelvedata", "yahoo", "calendar"], 10), (["fred", "treasury"], 30), (["news"], 15), (["cot"], 360)]
     for names, mins in jobs:
         sched.add_job(scheduled, "interval", minutes=mins, args=[names, "scheduled"], max_instances=1, coalesce=True)
+    sched.add_job(refresh_equities_data, "interval", minutes=15, max_instances=1, coalesce=True)
     sched.start()
 
 @app.get("/")
